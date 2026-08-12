@@ -44,7 +44,7 @@
     "prettier": "^3.8.4"
   },
   "overrides": {
-    "undici": "^6.27.0"
+    "undici": "^6.28.0"
   },
   "prettier": {
     "singleQuote": true,
