@@ -8,6 +8,7 @@ const {
   UNFLIP_NSFW,
   MAX_TIER,
   MAX_TIER_REPLIES,
+  RECENT_REPLY_LIMIT,
   ADVANCE_AFTER,
   EXHAUSTED,
   isTableflip,
@@ -40,6 +41,8 @@ for (const [name, table] of [
       assert.ok(line.includes(UNFLIP), `${name} tier ${i} missing unflip emoji: ${line}`);
     });
   });
+  const replies = table.flat();
+  assert.strictEqual(new Set(replies).size, replies.length, `${name} table has duplicate replies`);
 }
 assert.ok(EXHAUSTED.includes('(ツ)'), 'exhausted notice shows the shrug');
 assert.strictEqual(ADVANCE_AFTER.length, MAX_TIER, 'one advance threshold per non-max tier');
@@ -47,7 +50,7 @@ assert.strictEqual(ADVANCE_AFTER.length, MAX_TIER, 'one advance threshold per no
 // SFW table carries neither profanity nor violence (plain "damn" is allowed). Long words are
 // prefix-matched so conjugations trip; short lookalikes (ass/cock/stab) are boundaried to spare innocents.
 const PROFANITY =
-  /\b(?:fuck|shit|bitch|goddamn|cunt|piss|bastard|asshole|dumbass|jackass|dipshit|wank|bollock|douche)|\b(?:cock|dick|prick|twat|ass)(?:es|s|head)?\b/i;
+  /\b(?:fuck|shit|bullshit|bitch|goddamn|cunt|piss|bastard|asshole|dumbass|jackass|dipshit|wank|bollock|douche)|\b(?:cock|dick|prick|twat|ass)(?:es|s|head)?\b/i;
 const VIOLENCE =
   /\b(?:dying|gut|kill|murder|slit|behead|maim|strangle|choke|slaughter|corpse|bleed|blood|throat)|\bstab(?:s|bed|bing)?\b/i;
 UNFLIP_SFW.forEach((tier, i) => {
@@ -115,7 +118,7 @@ assert.strictEqual(idle.tier, 0, 'idle gap resets to tier 0');
 
 // Handler-level: exercise the honeypot skip, send, and forgetGuild paths with a fake
 // message + guild config (no Discord client).
-function fakeMessage(guildId, channelId, content) {
+function fakeMessage(guildId, channelId, content, nsfw = false) {
   const sent = [];
   const msg = {
     author: { bot: false },
@@ -123,7 +126,7 @@ function fakeMessage(guildId, channelId, content) {
     guildId,
     channelId,
     content,
-    channel: { nsfw: false, send: async (text) => sent.push(text) },
+    channel: { nsfw, send: async (text) => sent.push(text) },
   };
   return { msg, sent };
 }
@@ -163,6 +166,34 @@ const trapConfig = { honeypotChannelId: 'trap' };
   const again = fakeMessage('h-send', 'general', flipText);
   await handleTableflip(again.msg, trapConfig);
   assert.strictEqual(again.sent.length, 1, 'flip replies again after forgetGuild');
+
+  const originalRandom = Math.random;
+  Math.random = () => 0;
+  try {
+    const varied = fakeMessage('h-variety', 'general', flipText);
+    for (let i = 0; i < RECENT_REPLY_LIMIT + 2; i++) {
+      await handleTableflip(varied.msg, trapConfig);
+    }
+    varied.sent.forEach((reply, index) => {
+      const recent = varied.sent.slice(Math.max(0, index - RECENT_REPLY_LIMIT), index);
+      assert.ok(!recent.includes(reply), `reply ${index + 1} repeated inside recent window`);
+    });
+
+    const firstReply = varied.sent[0];
+    forgetGuild('h-variety');
+    const forgotten = fakeMessage('h-variety', 'general', flipText);
+    await handleTableflip(forgotten.msg, trapConfig);
+    assert.strictEqual(forgotten.sent[0], firstReply, 'forgetGuild clears recent replies');
+
+    const nsfw = fakeMessage('h-nsfw', 'general', flipText, true);
+    for (let i = 0; i < 53; i++) await handleTableflip(nsfw.msg, trapConfig);
+    assert.ok(
+      nsfw.sent.some((line) => PROFANITY.test(line)),
+      'NSFW channel uses profane pool'
+    );
+  } finally {
+    Math.random = originalRandom;
+  }
 
   // Routing: a non-NSFW channel must never emit a profane line, even spammed to peak anger.
   const sfw = fakeMessage('h-sfw', 'general', flipText);

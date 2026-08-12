@@ -1,5 +1,17 @@
 'use strict';
 
+const {
+  TIERS_CLEAN_MORE,
+  TIER_4_SHARED_MORE,
+  TIER_4_SFW_MORE,
+  TIER_4_NSFW_MORE,
+  TIER_5_SHARED_MORE,
+  TIER_5_SFW_MORE,
+  TIER_5_NSFW_MORE,
+  TIER_6_SFW_MORE,
+  TIER_6_NSFW_MORE,
+} = require('./tableflip-responses');
+
 // Discord's /tableflip posts a normal message ending in this glyph (with or without
 // the optional leading text); upright replies use ┬─┬, so matching it never self-triggers.
 const FLIPPED_TABLE = '┻━┻';
@@ -271,17 +283,33 @@ const TIER_6_NSFW = [
   "I'VE GUTTED MEN OVER LESS THAN A FLIPPED TABLE. UP. NOW. ┬─┬ノ( º _ ºノ)",
 ];
 
-const UNFLIP_SFW = [...TIERS_CLEAN, TIER_4_SFW, TIER_5_SFW, TIER_6_SFW];
-const UNFLIP_NSFW = [...TIERS_CLEAN, TIER_4_NSFW, TIER_5_NSFW, TIER_6_NSFW];
+const TIERS_CLEAN_EXPANDED = TIERS_CLEAN.map((tier, index) => [
+  ...tier,
+  ...TIERS_CLEAN_MORE[index],
+]);
+const UNFLIP_SFW = [
+  ...TIERS_CLEAN_EXPANDED,
+  [...TIER_4_SFW, ...TIER_4_SHARED_MORE, ...TIER_4_SFW_MORE],
+  [...TIER_5_SFW, ...TIER_5_SHARED_MORE, ...TIER_5_SFW_MORE],
+  [...TIER_6_SFW, ...TIER_6_SFW_MORE],
+];
+const UNFLIP_NSFW = [
+  ...TIERS_CLEAN_EXPANDED,
+  [...TIER_4_NSFW, ...TIER_4_SHARED_MORE, ...TIER_4_NSFW_MORE],
+  [...TIER_5_NSFW, ...TIER_5_SHARED_MORE, ...TIER_5_NSFW_MORE],
+  [...TIER_6_NSFW, ...TIER_6_NSFW_MORE],
+];
 
 const MAX_TIER = UNFLIP_NSFW.length - 1;
 const MAX_TIER_REPLIES = 3;
+const RECENT_REPLY_LIMIT = 10;
 // Flips needed at tier i before advancing to i+1; later tiers fire faster.
 const ADVANCE_AFTER = [15, 15, 10, 10, 5, 5];
 const EXHAUSTED =
   'System message: unflip tokens exhausted. Rate limited, try again later. ¯\\_(ツ)_/¯';
 
 const anger = new Map(); // bounded by guild count, cleared on guildDelete and process restart
+const replyHistory = new Map(); // bounded by guild count and RECENT_REPLY_LIMIT
 
 // action 'tier' picks UNFLIP_RESPONSES[replyTier], 'exhausted' sends EXHAUSTED once, then 'none'
 // stays silent; each silent flip refreshes lastFlip, so the egg only resets after 60s with no flips.
@@ -319,8 +347,17 @@ function pick(arr) {
   return arr[Math.floor(Math.random() * arr.length)];
 }
 
+function pickReply(guildId, replies) {
+  const recent = replyHistory.get(guildId) || [];
+  const available = replies.filter((reply) => !recent.includes(reply));
+  const reply = pick(available.length > 0 ? available : replies);
+  replyHistory.set(guildId, [...recent, reply].slice(-RECENT_REPLY_LIMIT));
+  return reply;
+}
+
 function forgetGuild(guildId) {
   anger.delete(guildId);
+  replyHistory.delete(guildId);
 }
 
 async function handleTableflip(message, config) {
@@ -340,7 +377,7 @@ async function handleTableflip(message, config) {
 
   const nsfw = message.channel?.nsfw === true || message.channel?.parent?.nsfw === true;
   const table = nsfw ? UNFLIP_NSFW : UNFLIP_SFW;
-  await message.channel.send(pick(table[state.replyTier])).catch(() => {});
+  await message.channel.send(pickReply(message.guildId, table[state.replyTier])).catch(() => {});
 }
 
 module.exports = {
@@ -348,6 +385,7 @@ module.exports = {
   ANGER_RESET_MS,
   MAX_TIER,
   MAX_TIER_REPLIES,
+  RECENT_REPLY_LIMIT,
   ADVANCE_AFTER,
   EXHAUSTED,
   UNFLIP_SFW,
