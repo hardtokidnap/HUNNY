@@ -323,21 +323,12 @@ function forgetGuild(guildId) {
   anger.delete(guildId);
 }
 
-async function handleTableflip(message, store) {
+async function handleTableflip(message, config) {
   if (message.author?.bot || message.system || !message.guildId) return;
-  // Cheap substring gate so the store is only touched on an actual flip.
+  // Privacy: disabled guilds and trap messages have no reason to inspect content.
+  if (config?.tableflipEnabled === false) return;
+  if (message.channelId === config?.honeypotChannelId) return;
   if (!isTableflip(message.content)) return;
-
-  // Flipping in the trap channel is a ban, not a bit, so leave it to the honeypot.
-  // Fail closed: if the lookup errors we can't confirm this isn't the trap channel.
-  let config;
-  try {
-    config = await store.getGuild(message.guildId);
-  } catch (_) {
-    return;
-  }
-  if (config && message.channelId === config.honeypotChannelId) return;
-  if (config && config.tableflipEnabled === false) return;
 
   const state = nextState(anger.get(message.guildId), Date.now());
   anger.set(message.guildId, state);

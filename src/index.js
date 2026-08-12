@@ -627,7 +627,7 @@ client.on(Events.ChannelPinsUpdate, async (channel) => {
 });
 
 // ---------------------------------------------------------------------------
-// Message handler: anchor capture + ban logic
+// Message handler: tableflip + anchor capture + ban logic
 // ---------------------------------------------------------------------------
 
 client.on(Events.MessageCreate, async (message) => {
@@ -642,6 +642,11 @@ client.on(Events.MessageCreate, async (message) => {
     if (!message.guildId) return;
 
     const config = await store.getGuild(message.guildId);
+    try {
+      await handleTableflip(message, config);
+    } catch (err) {
+      gError('tableflip', message.guild, 'unexpected handler error', err);
+    }
     if (!config || !config.honeypotChannelId) return;
 
     if (message.channelId !== config.honeypotChannelId) return;
@@ -776,16 +781,6 @@ client.on(Events.MessageCreate, async (message) => {
   } catch (err) {
     // Never let a message handler crash the process.
     gError('messageCreate', message.guild, 'unexpected handler error', err);
-  }
-});
-
-// Separate listener: the honeypot handler above returns for any non-trap channel,
-// but the tableflip easter egg fires server-wide.
-client.on(Events.MessageCreate, async (message) => {
-  try {
-    await handleTableflip(message, store);
-  } catch (err) {
-    gError('tableflip', message.guild, 'unexpected handler error', err);
   }
 });
 

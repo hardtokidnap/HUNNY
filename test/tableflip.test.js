@@ -113,8 +113,8 @@ assert.strictEqual(reset.replyTier, 0, 'back to the calm tier');
 const idle = nextState({ tier: MAX_TIER, count: 99, lastFlip: 0 }, ANGER_RESET_MS);
 assert.strictEqual(idle.tier, 0, 'idle gap resets to tier 0');
 
-// Handler-level: exercise the honeypot skip, fail-closed, send, and forgetGuild paths
-// with a fake message + store (no Discord client).
+// Handler-level: exercise the honeypot skip, send, and forgetGuild paths with a fake
+// message + guild config (no Discord client).
 function fakeMessage(guildId, channelId, content) {
   const sent = [];
   const msg = {
@@ -128,48 +128,45 @@ function fakeMessage(guildId, channelId, content) {
   return { msg, sent };
 }
 
-const trapStore = { getGuild: async () => ({ honeypotChannelId: 'trap' }) };
-const errStore = {
-  getGuild: async () => {
-    throw new Error('db down');
-  },
-};
+const trapConfig = { honeypotChannelId: 'trap' };
 
 (async () => {
   const flipText = '(╯°□°）╯︵ ┻━┻';
 
   const send = fakeMessage('h-send', 'general', flipText);
-  await handleTableflip(send.msg, trapStore);
+  await handleTableflip(send.msg, trapConfig);
   assert.strictEqual(send.sent.length, 1, 'flip in a normal channel replies once');
   assert.ok(send.sent[0].includes(UNFLIP), 'reply carries the unflip emoji');
 
   const trap = fakeMessage('h-trap', 'trap', flipText);
-  await handleTableflip(trap.msg, trapStore);
+  await handleTableflip(trap.msg, trapConfig);
   assert.strictEqual(trap.sent.length, 0, 'flip in the trap channel is left to the honeypot');
 
-  const errored = fakeMessage('h-err', 'general', flipText);
-  await handleTableflip(errored.msg, errStore);
-  assert.strictEqual(errored.sent.length, 0, 'store error fails closed, no reply');
-
   const plain = fakeMessage('h-noop', 'general', 'hello world');
-  await handleTableflip(plain.msg, trapStore);
+  await handleTableflip(plain.msg, trapConfig);
   assert.strictEqual(plain.sent.length, 0, 'plain message ignored');
 
-  const disabledStore = {
-    getGuild: async () => ({ honeypotChannelId: 'trap', tableflipEnabled: false }),
-  };
+  const disabledConfig = { honeypotChannelId: 'trap', tableflipEnabled: false };
   const disabled = fakeMessage('h-off', 'general', flipText);
-  await handleTableflip(disabled.msg, disabledStore);
+  let disabledContentReads = 0;
+  Object.defineProperty(disabled.msg, 'content', {
+    get() {
+      disabledContentReads += 1;
+      return flipText;
+    },
+  });
+  await handleTableflip(disabled.msg, disabledConfig);
   assert.strictEqual(disabled.sent.length, 0, 'disabled guild stays silent');
+  assert.strictEqual(disabledContentReads, 0, 'disabled guild never reads message content');
 
   forgetGuild('h-send');
   const again = fakeMessage('h-send', 'general', flipText);
-  await handleTableflip(again.msg, trapStore);
+  await handleTableflip(again.msg, trapConfig);
   assert.strictEqual(again.sent.length, 1, 'flip replies again after forgetGuild');
 
   // Routing: a non-NSFW channel must never emit a profane line, even spammed to peak anger.
   const sfw = fakeMessage('h-sfw', 'general', flipText);
-  for (let i = 0; i < 64; i++) await handleTableflip(sfw.msg, trapStore);
+  for (let i = 0; i < 64; i++) await handleTableflip(sfw.msg, trapConfig);
   assert.ok(sfw.sent.length > MAX_TIER, 'climbed through the tiers');
   sfw.sent.forEach((line) => {
     assert.ok(!PROFANITY.test(line), `non-NSFW channel leaked profanity: ${line}`);
