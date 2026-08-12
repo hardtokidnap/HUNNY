@@ -53,7 +53,6 @@ const client = new Client({
     GatewayIntentBits.Guilds,
     GatewayIntentBits.GuildMessages,
     GatewayIntentBits.MessageContent,
-    GatewayIntentBits.GuildMembers,
   ],
   // Allow handling messages from uncached channels/messages defensively.
   partials: [Partials.Channel, Partials.Message],
