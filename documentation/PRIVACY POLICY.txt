@@ -1,6 +1,6 @@
 HUNNY - PRIVACY POLICY
 
-Last updated: 2026-06-12
+Last updated: 2026-08-12
 Repository: https://github.com/hardtokidnap/HUNNY
 
 This policy describes what the bot stores, what passes through it without
@@ -12,8 +12,8 @@ your instance, with you responsible for it.
 
 1. WHAT IS STORED IN THE DATABASE
 
-Two tables. The first holds configuration, one row per server, five
-fields:
+Two tables. The first holds configuration, one row per configured
+server, with these eleven fields:
 
   guild_id             The Discord server ID.
   honeypot_channel_id  The ID of the designated trap channel.
@@ -25,14 +25,26 @@ fields:
   log_channel_id       The ID of the optional channel where the bot posts
                        activation and ban notices. Empty unless server
                        staff configured one during /setup.
+  snipe_count          Lifetime count of successful honeypot bans.
+  last_snipe_at        Timestamp of the most recent successful honeypot
+                       ban. Empty until the first successful ban.
+  stats_message_id     The ID of the scoreboard message. Empty while no
+                       scoreboard message is posted.
+  stats_channel_id     The ID of the channel containing the scoreboard.
+                       Empty while no scoreboard message is posted.
+  scoreboard_enabled   Whether the server's scoreboard is enabled.
+  tableflip_enabled    Whether the server's table-unflip feature is
+                       enabled.
 
 The second is an event log, kept so the Operator can review what the bot
-did per server without relying on host log files. Each entry holds the
-server ID, a timestamp, a severity level, an event type, and a short
-description of the action or failure. Descriptions can include the
-Discord tag and user ID of a member who triggered the honeypot, was
-banned, or whose ban failed, the tag and user ID of the staff member who
-ran /setup, and error reasons from the Discord API.
+did per server without relying on host log files. Each entry has an
+internal numeric row ID, the server ID, a timestamp, a severity level, an
+event type, and a short description of the action or failure.
+Descriptions can include the Discord tag and user ID of a member who
+triggered the honeypot, was banned, or whose ban failed; the tag and user
+ID of the staff member who ran /setup; the tag of an Administrator who
+changed the scoreboard or table-unflip setting; and error reasons from
+the Discord API.
 
 Event log entries are deleted automatically after 30 days (the Operator
 can configure a different retention period). The database contains no
@@ -45,11 +57,29 @@ the Operator. Either way the data above is all there is.
 2. WHAT IS PROCESSED BUT NEVER STORED
 
 The bot uses Discord's Message Content intent, so Discord's gateway
-delivers message events (including their text) for channels the bot can
-read. The bot looks at exactly two things in memory: which channel the
-message is in, and who wrote it. If the message is not in that server's
-honeypot channel it is ignored and discarded. Message text is never
-written to the database, never written to logs, and never sent anywhere.
+delivers live message events, including their text, for channels the bot
+can read. HUNNY ignores bot messages, system messages, and direct
+messages. It loads the server configuration before inspecting content.
+
+For an unconfigured server, a server where table-unflip replies are
+disabled, or a message in the honeypot channel, HUNNY returns without
+accessing the message text. For other messages in configured servers,
+HUNNY performs one literal in-memory substring check for the table-flip
+glyph:
+
+  ┻━┻
+
+Unmatched content is immediately discarded. Matched content is also not
+persisted. Message text is never written to the database or logs, copied
+into a reply, transmitted off-platform, or used for moderation,
+analytics, profiling, machine learning, or AI. The bot keeps only a
+bounded per-server anger counter and recent list of its own replies in
+process memory so responses escalate and do not repeat too often. That
+state contains no user message content and disappears on restart.
+
+The honeypot moderation feature does not inspect message text and does
+not need Message Content. It uses the channel ID, author identity and
+permissions, message ID, configured anchor ID, and ban eligibility.
 
 When a ban fires, the bot asks Discord to delete the member's messages
 from the last 7 days. That deletion happens inside Discord; the bot never
@@ -81,8 +111,9 @@ Operator can read:
 - The database rows described in section 1.
 - The log stream described in section 3.
 - Anything the bot account itself can see in Discord under the
-  permissions your server granted it (channel names, member presence in
-  shared servers, and so on), the same as any bot you invite.
+  permissions your server granted it, such as channel names and member
+  identities attached to events it receives, the same as any bot you
+  invite.
 
 The Operator cannot read your server's message history through this
 software: the code never requests it beyond the live events described in
@@ -107,9 +138,12 @@ governed by Discord's own privacy policy.
 
 6. DATA SHARING
 
-None. No analytics, no telemetry, no advertising, no sale of data, no
-third-party services. The bot talks to exactly two parties: Discord's API
-and the Operator's own database.
+No Discord data is shared. There is no analytics, telemetry, advertising,
+or sale of data. The bot talks to Discord's API and the Operator's chosen
+SQLite or PostgreSQL database. Unless disabled with UPDATE_CHECK=false,
+it also fetches this repository's public package.json from GitHub once a
+day to check whether a newer version exists. That request contains no
+Discord IDs, message content, or log data.
 
 
 7. RETENTION AND DELETION

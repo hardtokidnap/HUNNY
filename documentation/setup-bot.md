@@ -7,8 +7,9 @@ bot invited to your server.
 
 1. Go to the [Discord Developer Portal](https://discord.com/developers/applications),
    choose New Application, open the Bot tab, and copy the token.
-2. Under Bot, then Privileged Gateway Intents, enable Server Members Intent and
-   Message Content Intent.
+2. Under Bot, then Privileged Gateway Intents, enable Message Content Intent.
+   HUNNY uses it only for passive table-unflip replies. Honeypot moderation does
+   not inspect message text. Server Members Intent is not required.
 
 ## 2. Invite the bot
 

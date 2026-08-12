@@ -362,9 +362,9 @@ function forgetGuild(guildId) {
 
 async function handleTableflip(message, config) {
   if (message.author?.bot || message.system || !message.guildId) return;
-  // Privacy: disabled guilds and trap messages have no reason to inspect content.
-  if (config?.tableflipEnabled === false) return;
-  if (message.channelId === config?.honeypotChannelId) return;
+  // Privacy: unconfigured, disabled, and trap messages have no reason to inspect content.
+  if (!config || config.tableflipEnabled === false) return;
+  if (message.channelId === config.honeypotChannelId) return;
   if (!isTableflip(message.content)) return;
 
   const state = nextState(anger.get(message.guildId), Date.now());

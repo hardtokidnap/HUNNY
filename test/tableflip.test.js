@@ -149,6 +149,18 @@ const trapConfig = { honeypotChannelId: 'trap' };
   await handleTableflip(plain.msg, trapConfig);
   assert.strictEqual(plain.sent.length, 0, 'plain message ignored');
 
+  const unconfigured = fakeMessage('h-unconfigured', 'general', flipText);
+  let unconfiguredContentReads = 0;
+  Object.defineProperty(unconfigured.msg, 'content', {
+    get() {
+      unconfiguredContentReads += 1;
+      return flipText;
+    },
+  });
+  await handleTableflip(unconfigured.msg, null);
+  assert.strictEqual(unconfigured.sent.length, 0, 'unconfigured guild stays silent');
+  assert.strictEqual(unconfiguredContentReads, 0, 'unconfigured guild never reads message content');
+
   const disabledConfig = { honeypotChannelId: 'trap', tableflipEnabled: false };
   const disabled = fakeMessage('h-off', 'general', flipText);
   let disabledContentReads = 0;

@@ -18,6 +18,8 @@ You designate one honeypot channel. Any non-staff member who posts there is dele
 - Zero-config in code. Set up live via the `/setup` slash command.
 - Per-guild. Works across many servers independently.
 - Persistent. Config survives restarts (SQLite by default, or PostgreSQL).
+- Scoreboard. Tracks successful honeypot bans and keeps one live counter in the trap channel.
+- Passive table-unflip replies. Detects Discord's `┻━┻` glyph and answers without storing message text.
 - Flat memory. Idles around 80 to 150 MB even on large servers: members fetched on demand, caches bounded with sweepers, never loads the full member list.
 - Cross-platform. Node 20+ or Docker on Linux, macOS, Windows, x86-64 and arm64 (including Raspberry Pi).
 - Safe. Ignores staff (Administrator) and the pinned notice, never crashes on a failed ban.
@@ -29,6 +31,16 @@ You designate one honeypot channel. Any non-staff member who posts there is dele
 3. After that, anyone who posts there is deleted and banned, except bots, the server owner, anyone with Administrator, and the anchor message.
 
 If a target outranks the bot (`member.bannable === false`), the ban is skipped and logged instead of crashing.
+
+## Scoreboard
+
+Each successful honeypot ban increments a persistent per-server counter. The scoreboard is enabled by default and keeps one message updated in the trap channel. `/scoreboard enabled:false` hides the message without resetting the count; `/scoreboard enabled:true` posts it again.
+
+## Table-unflip replies
+
+In configured servers, HUNNY passively recognizes the literal `┻━┻` glyph in ordinary messages outside the honeypot channel and replies with a randomized upright-table variation. Replies escalate during repeated flips, avoid the previous ten replies, and reset after 60 seconds without another flip. Clean replies are used everywhere; profane variants are restricted to Discord channels marked NSFW.
+
+This feature is the sole reason HUNNY requests Message Content. It performs one transient substring check and never stores, logs, copies, profiles, or sends user message content off-platform. Unconfigured servers and servers where `/unflips enabled:false` was used return before application code accesses `message.content`. The honeypot moderation feature uses channel, message, author, permission, and ban-eligibility data only. It does not inspect message text.
 
 ## Self-hosting
 
@@ -60,11 +72,16 @@ Environment variables only, never hardcoded. The backend is picked at startup, P
 
 ## Usage
 
-1. Run `/setup` and pick the trap channel. Optionally add `log_channel` to post activation and ban notices in a channel of your choice (the bot needs Send Messages there).
+1. Run `/setup channel` and pick the trap channel. Optionally add `log_channel` to post activation and ban notices in a channel of your choice (the bot needs Send Messages there).
 2. Read the ephemeral reply (required permissions and role-hierarchy warning).
 3. Post one message in that channel. The bot pins it and the honeypot goes live.
 
-`/setup` is a global command, available in every server the bot joins, now or later.
+Server owners and Administrators can also use:
+
+- `/scoreboard enabled:true|false` to show or hide the persistent snipe counter.
+- `/unflips enabled:true|false` to enable or disable passive table-unflip replies.
+
+All three are global commands, available in every server the bot joins, now or later. `/scoreboard` and `/unflips` require `/setup` first.
 
 ## Logging
 
@@ -114,6 +131,12 @@ Config is stored per guild: a local SQLite file by default (`data/honeypot.db`),
 | `setup_user_id` | Who ran `/setup`, used to validate the anchor author across restarts. |
 | `anchor_message_id` | The pinned notice. `NULL` until posted. |
 | `log_channel_id` | Where in-guild notices go. `NULL` when not configured. |
+| `snipe_count` | Lifetime successful honeypot-ban count. |
+| `last_snipe_at` | Timestamp of the latest successful honeypot ban. |
+| `stats_message_id` | Current scoreboard message. `NULL` while none is posted. |
+| `stats_channel_id` | Channel containing the scoreboard. `NULL` while none is posted. |
+| `scoreboard_enabled` | Whether the scoreboard is enabled. |
+| `tableflip_enabled` | Whether passive table-unflip replies are enabled. |
 
 ACTIVE vs awaiting-anchor is derived from whether an anchor is set, not stored as a separate column.
 
@@ -121,7 +144,7 @@ ACTIVE vs awaiting-anchor is derived from whether an anchor is set, not stored a
 
 ## Scope
 
-Minimal by design: the bot process, the `/setup` flow, the ban handler, and the persistence layer (SQLite or Postgres). No web server, no dashboard, no extra commands.
+Minimal by design: honeypot moderation, one scoreboard, passive table-unflip replies, three administration commands, and SQLite or PostgreSQL persistence. No web server, dashboard, message archive, analytics, or bulk member cache.
 
 ## Contributing
 
